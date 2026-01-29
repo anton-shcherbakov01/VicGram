@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Викторина "Грамотей"</title>
+    <!-- Подключение Telegram WebApp скрипта (для правильного отображения в TG) -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg-color: #F4F6F8;
+            --card-bg: #FFFFFF;
+            --text-main: #2C3E50;
+            --text-secondary: #7F8C8D;
+            --accent: #5D9CEC; /* Спокойный синий */
+            --accent-hover: #4A89DC;
+            --success: #8CC152; /* Мягкий зеленый */
+            --error: #E9573F; /* Мягкий красный */
+            --radius: 16px;
+            --shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden; /* Чтобы не скроллилось все окно */
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Контейнер приложения */
+        #app {
+            width: 100%;
+            height: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Экраны */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            box-sizing: border-box;
+            background: var(--bg-color);
+            transition: opacity 0.3s ease;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .screen.active {
+            opacity: 1;
+            pointer-events: all;
+            z-index: 10;
+        }
+
+        /* Типографика */
+        h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+            text-align: center;
+            font-weight: 700;
+        }
+
+        h2 {
+            font-size: 20px;
+            margin-bottom: 20px;
+            color: var(--text-secondary);
+            font-weight: 400;
+        }
+
+        .emoji-header {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+
+        /* Карточка статистики */
+        .stats-card {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            width: 100%;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .score-big {
+            font-size: 36px;
+            font-weight: 800;
+            color: var(--accent);
+        }
+
+        /* Игровой процесс */
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #E6E9ED;
+            border-radius: 3px;
+            margin-bottom: 30px;
+            position: relative;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 3px;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        .question-text {
+            font-size: 24px;
+            font-weight: 600;
+            text-align: center;
+            margin-bottom: 40px;
+            line-height: 1.4;
+        }
+
+        /* Кнопки ответов */
+        .options-container {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .btn {
+            background: var(--card-bg);
+            border: none;
+            padding: 18px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 500;
+            color: var(--text-main);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.2s, color 0.2s;
+            width: 100%;
+            position: relative;
+        }
+
+        .btn:active {
+            transform: scale(0.98);
+        }
+
+        .btn.primary {
+            background: var(--accent);
+            color: white;
+            font-weight: 700;
+            margin-top: auto; /* Прижать к низу если flex */
+            box-shadow: 0 4px 12px rgba(93, 156, 236, 0.3);
+        }
+
+        /* Состояния кнопок при ответе */
+        .btn.correct {
+            background-color: var(--success);
+            color: white;
+            animation: pulse 0.4s;
+        }
+
+        .btn.wrong {
+            background-color: var(--error);
+            color: white;
+            animation: shake 0.4s;
+        }
+
+        /* Анимации */
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        /* Уведомление о правильном ответе (всплывашка) */
+        .toast {
+            position: absolute;
+            bottom: 30px;
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+        
+        .toast.visible {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <!-- ГЛАВНЫЙ ЭКРАН -->
+    <div id="start-screen" class="screen active">
+        <div class="emoji-header">📚</div>
+        <h1>Грамотей</h1>
+        <h2>Проверь свои ударения</h2>
+        
+        <div class="stats-card">
+            <div>Лучший результат</div>
+            <div id="best-score" class="score-big">0</div>
+        </div>
+
+        <button class="btn primary" onclick="game.start()">Начать игру</button>
+    </div>
+
+    <!-- ЭКРАН ИГРЫ -->
+    <div id="game-screen" class="screen">
+        <div style="width: 100%; display: flex; justify-content: space-between; margin-bottom: 10px; color: var(--text-secondary);">
+            <span id="game-score">Счет: 0</span>
+            <span id="question-counter">1/10</span>
+        </div>
+        
+        <div class="progress-bar">
+            <div id="progress-fill" class="progress-fill"></div>
+        </div>
+
+        <div class="question-text">Как правильно поставить ударение?</div>
+        
+        <div id="options-container" class="options-container">
+            <!-- Кнопки генерируются JS -->
+        </div>
+    </div>
+
+    <!-- ЭКРАН РЕЗУЛЬТАТА -->
+    <div id="result-screen" class="screen">
+        <div id="result-emoji" class="emoji-header">🎯</div>
+        <h1 id="result-title">Игра окончена</h1>
+        <h2 id="result-message">Ваш результат</h2>
+        
+        <div class="stats-card">
+            <div>Очки за игру</div>
+            <div id="current-score" class="score-big">0</div>
+        </div>
+
+        <button class="btn primary" onclick="game.start()">Попробовать снова</button>
+        <br>
+        <button class="btn" onclick="game.showHome()" style="background: transparent; border: 1px solid #ccc; color: #777;">В меню</button>
+    </div>
+    
+    <div id="toast" class="toast">Правильно!</div>
+</div>
+
+<script>
+    // --- ДАННЫЕ (100 ВОПРОСОВ) ---
+    // Формат: { word: "Слово для контекста (необязательно)", options: ["Правильный", "Неправильный"], correctIndex: 0 }
+    // Для простоты options[0] всегда будет содержать вариант для проверки, но при рендере мы их перемешаем.
+    // Здесь correctIndex указывает на правильный ответ внутри массива options.
+    
+    const allQuestions = [
+        { options: ["звонИт", "звОнит"], correctId: 0 },
+        { options: ["тОрты", "тортЫ"], correctId: 0 },
+        { options: ["красИвее", "красивЕе"], correctId: 0 },
+        { options: ["жалюзИ", "жАлюзи"], correctId: 0 },
+        { options: ["бАнты", "бантЫ"], correctId: 0 },
+        { options: ["свЁкла", "свеклА"], correctId: 0 },
+        { options: ["договОр", "дОговор"], correctId: 0 },
+        { options: ["каталОг", "катАлог"], correctId: 0 },
+        { options: ["квартАл", "квАртал"], correctId: 0 },
+        { options: ["сирОт", "сИрот"], correctId: 0 },
+        
+        { options: ["облегчИт", "облЕгчит"], correctId: 0 },
+        { options: ["цепОчка", "цЕпочка"], correctId: 0 },
+        { options: ["шАрфы", "шарфЫ"], correctId: 0 },
+        { options: ["Экскурс", "экскУрс"], correctId: 0 },
+        { options: ["берЕста", "берестА"], correctId: 0 },
+        { options: ["вероисповЕдание", "вероисповедАние"], correctId: 0 },
+        { options: ["граждАнство", "грАжданство"], correctId: 0 },
+        { options: ["дефИс", "дЕфис"], correctId: 0 },
+        { options: ["диспансЕр", "диспАнсер"], correctId: 0 },
+        { options: ["еретИк", "ерЕтик"], correctId: 0 },
+
+        { options: ["иконопись", "иконопИсь"], correctId: 0 },
+        { options: ["Искра", "искрА"], correctId: 0 },
+        { options: ["клАла", "клалА"], correctId: 0 },
+        { options: ["коклЮш", "кОклюш"], correctId: 0 },
+        { options: ["крАны", "кранЫ"], correctId: 0 },
+        { options: ["кремЕнь", "крЕмень"], correctId: 0 },
+        { options: ["лЕкторы", "лекторА"], correctId: 0 },
+        { options: ["лыжнЯ", "лЫжня"], correctId: 0 },
+        { options: ["мЕстностей", "местностЕй"], correctId: 0 },
+        { options: ["мусоропровОд", "мусоропрОвод"], correctId: 0 },
+
+        { options: ["намЕрение", "намерЕние"], correctId: 0 },
+        { options: ["нарОст", "нАрост"], correctId: 0 },
+        { options: ["недУг", "нЕдуг"], correctId: 0 },
+        { options: ["некролОг", "некрОлог"], correctId: 0 },
+        { options: ["нОгтя", "ногтЯ"], correctId: 0 },
+        { options: ["Отрочество", "отрОчество"], correctId: 0 },
+        { options: ["партЕр", "пАртер"], correctId: 0 },
+        { options: ["портфЕль", "пОртфель"], correctId: 0 },
+        { options: ["пОручни", "поручнИ"], correctId: 0 },
+        { options: ["придАное", "прИданое"], correctId: 0 },
+
+        { options: ["призЫв", "прИзыв"], correctId: 0 },
+        { options: ["срЕдства", "средствА"], correctId: 0 },
+        { options: ["статУя", "стАтуя"], correctId: 0 },
+        { options: ["столЯр", "стОляр"], correctId: 0 },
+        { options: ["тамОжня", "тАможня"], correctId: 0 },
+        { options: ["цемЕнт", "цЕмент"], correctId: 0 },
+        { options: ["цЕнтнер", "центнЕр"], correctId: 0 },
+        { options: ["щавЕль", "щАвель"], correctId: 0 },
+        { options: ["экспЕрт", "Эксперт"], correctId: 0 },
+        { options: ["вернА", "вЕрна"], correctId: 0 },
+
+        { options: ["знАчимый", "значИмый"], correctId: 0 },
+        { options: ["кУхонный", "кухОнный"], correctId: 0 },
+        { options: ["ловкА", "лОвка"], correctId: 0 },
+        { options: ["мозаИчный", "мозАичный"], correctId: 0 },
+        { options: ["оптОвый", "Оптовый"], correctId: 0 },
+        { options: ["прозорлИва", "прозОрлива"], correctId: 0 },
+        { options: ["слИвовый", "сливОвый"], correctId: 0 },
+        { options: ["баловАть", "бАловать"], correctId: 0 },
+        { options: ["бралА", "брАла"], correctId: 0 },
+        { options: ["взялА", "взЯла"], correctId: 0 },
+
+        { options: ["включИт", "вклЮчит"], correctId: 0 },
+        { options: ["вручИт", "врУчит"], correctId: 0 },
+        { options: ["гнАла", "гналА"], correctId: 0 },
+        { options: ["добрАла", "дОбрала"], correctId: 0 },
+        { options: ["дозвонИтся", "дозвОнится"], correctId: 0 },
+        { options: ["ждалА", "ждАла"], correctId: 0 },
+        { options: ["жилОсь", "жИлось"], correctId: 0 },
+        { options: ["закупОрить", "закУпорить"], correctId: 0 },
+        { options: ["занЯть", "зАнять"], correctId: 0 },
+        { options: ["заперлА", "зАперла"], correctId: 0 },
+
+        { options: ["звонИшь", "звОнишь"], correctId: 0 },
+        { options: ["исчЕрпать", "исчерпАть"], correctId: 0 },
+        { options: ["клЕить", "клеИть"], correctId: 0 },
+        { options: ["кралАсь", "крАлась"], correctId: 0 },
+        { options: ["кровоточИть", "кровотОчить"], correctId: 0 },
+        { options: ["лилА", "лИла"], correctId: 0 },
+        { options: ["нажИть", "нАжить"], correctId: 0 },
+        { options: ["насорИт", "насОрит"], correctId: 0 },
+        { options: ["начАть", "нАчать"], correctId: 0 },
+        { options: ["обзвонИт", "обзвОнит"], correctId: 0 },
+
+        { options: ["облегчИть", "облЕгчить"], correctId: 0 },
+        { options: ["облилАсь", "облИлась"], correctId: 0 },
+        { options: ["обнЯться", "Обняться"], correctId: 0 },
+        { options: ["обогналА", "обОгнала"], correctId: 0 },
+        { options: ["ободрИть", "обОдрить"], correctId: 0 },
+        { options: ["откУпорить", "откупОрить"], correctId: 0 },
+        { options: ["отозвалА", "отОзвала"], correctId: 0 },
+        { options: ["перезвонИт", "перезвОнит"], correctId: 0 },
+        { options: ["пломбировАть", "пломбИровать"], correctId: 0 },
+        { options: ["повторИт", "повтОрит"], correctId: 0 },
+
+        { options: ["позвалА", "пОзвала"], correctId: 0 },
+        { options: ["позвонИшь", "позвОнишь"], correctId: 0 },
+        { options: ["понялА", "пОняла"], correctId: 0 },
+        { options: ["послАла", "пОслала"], correctId: 0 },
+        { options: ["прибЫть", "прИбыть"], correctId: 0 },
+        { options: ["принЯть", "прИнять"], correctId: 0 },
+        { options: ["рвалА", "рвАла"], correctId: 0 },
+        { options: ["сверлИт", "свЕрлит"], correctId: 0 },
+        { options: ["снЯла", "снЯла"], correctId: 0 },
+        { options: ["совралА", "сОврала"], correctId: 0 },
+        { options: ["созИдать", "сОзидать"], correctId: 0 },
+        { options: ["углубИть", "углУбить"], correctId: 0 },
+        { options: ["укрепИт", "укрЕпит"], correctId: 0 },
+        { options: ["черпАть", "чЕрпать"], correctId: 0 },
+        { options: ["щемИт", "щЕмит"], correctId: 0 },
+        { options: ["новостЕй", "нОвостей"], correctId: 0 },
+        { options: ["принУдить", "принудИть"], correctId: 0 },
+        { options: ["ходатАйство", "ходАтайство"], correctId: 0 },
+        { options: ["газопровОд", "газопрОвод"], correctId: 0 },
+        { options: ["аэропОрты", "аэропортА"], correctId: 0 }
+    ];
+
+    // --- ЛОГИКА ИГРЫ ---
+
+    const game = {
+        score: 0,
+        maxQuestions: 10,
+        currentBatch: [],
+        currentIndex: 0,
+        bestScore: 0,
+        isProcessing: false, // Блокировка нажатий
+
+        init: function() {
+            // Загрузка лучшего результата
+            const savedScore = localStorage.getItem('gramotei_best_score');
+            if (savedScore) {
+                this.bestScore = parseInt(savedScore, 10);
+            }
+            document.getElementById('best-score').textContent = this.bestScore;
+            
+            // Инициализация Telegram WebApp (если есть)
+            if (window.Telegram && window.Telegram.WebApp) {
+                window.Telegram.WebApp.ready();
+                window.Telegram.WebApp.expand();
+            }
+        },
+
+        start: function() {
+            this.score = 0;
+            this.currentIndex = 0;
+            this.updateUI();
+            
+            // Выбираем 10 случайных вопросов
+            this.currentBatch = this.shuffleArray([...allQuestions]).slice(0, this.maxQuestions);
+            
+            this.showScreen('game-screen');
+            this.renderQuestion();
+        },
+
+        shuffleArray: function(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        },
+
+        renderQuestion: function() {
+            this.isProcessing = false;
+            const qData = this.currentBatch[this.currentIndex];
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+
+            // Обновляем счетчики
+            document.getElementById('game-score').textContent = `Счет: ${this.score}`;
+            document.getElementById('question-counter').textContent = `${this.currentIndex + 1}/${this.maxQuestions}`;
+            
+            // Прогресс бар
+            const progressPct = (this.currentIndex / this.maxQuestions) * 100;
+            document.getElementById('progress-fill').style.width = `${progressPct}%`;
+
+            // Подготовка вариантов ответа (перемешивание, но сохранение флага правильности)
+            // Изначально options[0] - правильный. Создадим объекты { text, isCorrect }
+            let options = qData.options.map((opt, index) => ({
+                text: opt,
+                isCorrect: index === qData.correctId
+            }));
+            
+            options = this.shuffleArray(options);
+
+            options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'btn';
+                btn.textContent = opt.text;
+                btn.onclick = () => this.checkAnswer(btn, opt.isCorrect);
+                container.appendChild(btn);
+            });
+        },
+
+        checkAnswer: function(btn, isCorrect) {
+            if (this.isProcessing) return;
+            this.isProcessing = true;
+
+            const allBtns = document.querySelectorAll('.options-container .btn');
+
+            if (isCorrect) {
+                // ПРАВИЛЬНО
+                btn.classList.add('correct');
+                this.score++;
+                this.showToast('Верно! 👍');
+                
+                setTimeout(() => {
+                    this.nextQuestion();
+                }, 800);
+            } else {
+                // ОШИБКА
+                btn.classList.add('wrong');
+                // Подсветить правильный ответ
+                allBtns.forEach(b => {
+                    // Найдем кнопку с правильным текстом. 
+                    // (В данном коде проще было бы хранить ссылку, но перебор текста тоже сработает для простых строк)
+                    // Т.к. мы знаем логику, найдем через перебор данных, но проще:
+                    // Мы знаем, что правильный ответ есть в options.
+                    // Реализуем "До первой ошибки" -> Game Over
+                });
+                
+                // Найдем и покажем правильный
+                const correctOptionText = this.currentBatch[this.currentIndex].options[this.currentBatch[this.currentIndex].correctId];
+                allBtns.forEach(b => {
+                    if (b.textContent === correctOptionText) b.classList.add('correct');
+                });
+
+                if (window.navigator.vibrate) window.navigator.vibrate(200);
+
+                setTimeout(() => {
+                    this.gameOver(false); // false = проиграл
+                }, 1500);
+            }
+        },
+
+        nextQuestion: function() {
+            this.currentIndex++;
+            if (this.currentIndex >= this.maxQuestions) {
+                this.gameOver(true); // true = выиграл (прошел все)
+            } else {
+                this.renderQuestion();
+            }
+        },
+
+        gameOver: function(isWin) {
+            // Сохранение рекорда
+            if (this.score > this.bestScore) {
+                this.bestScore = this.score;
+                localStorage.setItem('gramotei_best_score', this.bestScore);
+                document.getElementById('best-score').textContent = this.bestScore;
+            }
+
+            // Настройка экрана результата
+            const resultEmoji = document.getElementById('result-emoji');
+            const resultTitle = document.getElementById('result-title');
+            const resultMsg = document.getElementById('result-message');
+
+            document.getElementById('current-score').textContent = this.score;
+
+            if (isWin) {
+                resultEmoji.textContent = '🏆';
+                resultTitle.textContent = 'Победа!';
+                resultMsg.textContent = 'Вы настоящий грамотей!';
+            } else {
+                resultEmoji.textContent = '❌';
+                resultTitle.textContent = 'Ошибка';
+                resultMsg.textContent = 'Попробуйте еще раз!';
+            }
+
+            // === РЕКЛАМА ===
+            this.showAdsAndResult();
+        },
+
+        showAdsAndResult: async function() {
+            // ЗДЕСЬ БУДЕТ КОД РЕКЛАМЫ ADSGRAM
+            // Пример интеграции:
+            // if (window.Adsgram) {
+            //     const AdController = window.Adsgram.init({ blockId: "int-1234" });
+            //     try { await AdController.show(); } catch (e) { console.error(e); }
+            // }
+
+            // Показываем экран результата
+            this.showScreen('result-screen');
+        },
+
+        showScreen: function(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        },
+        
+        showHome: function() {
+            this.showScreen('start-screen');
+        },
+
+        updateUI: function() {
+            // Обновление статических элементов при старте, если нужно
+        },
+
+        showToast: function(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.add('visible');
+            setTimeout(() => {
+                toast.classList.remove('visible');
+            }, 1000);
+        }
+    };
+
+    // Запуск приложения
+    window.onload = () => game.init();
+
+</script>
+</body>
+</html>
+
